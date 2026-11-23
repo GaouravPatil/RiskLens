@@ -4,6 +4,19 @@ RiskLens is a full-stack risk management platform designed for monitoring financ
 
 ---
 
+## Interface
+
+The dashboard uses a light, sidebar-based layout with four views:
+
+- **Cases** — search and filter the risk queue, open a case to see its evidence and status history, and update its status if your role allows it.
+- **Live activity** — start or stop the simulator, insert sample transactions and risk events, and watch the live feed.
+- **Analytics** — severity mix, score distribution, entity breakdown, and detection volume over time.
+- **Audit trail** — the latest reviewed cases with reviewer, timestamp, and summary.
+
+The layout adapts to smaller screens, with the case detail panel moving above the queue on mobile.
+
+---
+
 ## System Architecture
 
 ```
@@ -25,14 +38,16 @@ RiskLens is a full-stack risk management platform designed for monitoring financ
                                │      FastAPI Backend      │
                                │  • Simple JWT Session     │
                                │  • Audit Trail API        │
+                               │  • Demo Data Simulator    │
                                └─────────────┬─────────────┘
                                              │ REST API (Vite env)
                                              ▼
                                ┌───────────────────────────┐
                                │  React 19 + Vite Frontend │
-                               │  • Real-time Dashboard    │
-                               │  • Severity Distribution  │
-                               │  • Role-gated Audit Flow  │
+                               │  • Case review workflow   │
+                               │  • Analytics              │
+                               │  • Live activity          │
+                               │  • Audit trail            │
                                └───────────────────────────┘
 ```
 
@@ -95,6 +110,9 @@ cp .env.example .env
 npm run dev
 ```
 
+The app runs at `http://localhost:5173/RiskLens/`. API docs are available at
+`http://127.0.0.1:8000/docs` once the backend is running.
+
 ---
 
 ## Demo User Accounts
@@ -102,12 +120,15 @@ npm run dev
 Sign in with either the user code or email. The demo password is the same
 for every account: `Password123!`.
 
-| Username | Email | Password | Role |
+| User code | Email | Password | Role |
 |---|---|---|---|
 | `U10001` | `rahul@example.com` | `Password123!` | ADMIN |
 | `U10002` | `priya@example.com` | `Password123!` | RISK_MANAGER |
 | `U10003` | `amit@example.com` | `Password123!` | RISK_ANALYST |
 | `U10004` | `sneha@example.com` | `Password123!` | AUDITOR |
+
+`ADMIN`, `RISK_MANAGER`, and `RISK_ANALYST` can change a case status. The
+`AUDITOR` account has read-only access.
 
 ---
 
@@ -124,7 +145,8 @@ RiskLens/
 │   │   └── routes/
 │   │       ├── auth.py       # /api/auth endpoints
 │   │       ├── risks.py      # /api/risks endpoints
-│   │       └── simulation.py # Live demo data generation
+│   │       └── simulation.py # Stream + batch demo data API
+│   ├── .env.example
 │   └── requirements.txt
 ├── database/
 │   ├── analytics/            # SQL risk detection & scoring rules
@@ -134,7 +156,11 @@ RiskLens/
 │   └── seed.sql              # Seed users & initial data
 ├── data_generator/           # Python synthetic dataset generator
 ├── frontend/
-│   ├── src/                  # React dashboard components & API client
+│   ├── src/
+│   │   ├── App.jsx           # Dashboard shell & case workflow
+│   │   ├── components/       # Login, charts, feeds, simulator UI
+│   │   └── services/         # API client & role permissions
+│   ├── .env.example
 │   ├── index.html
 │   └── package.json
 └── README.md
