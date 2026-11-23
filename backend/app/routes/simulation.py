@@ -99,7 +99,7 @@ def _insert_dynamic_records(count: int, anomaly_ratio: float = 0.3):
                         severity = "low"
 
                     risk_code = _generate_code("RSK")
-                    ai_summary = f"[AI Alert] {desc_template}. Transaction amount: ₹{amount:,.2f} at {merchant} ({location})."
+                    ai_summary = f"{desc_template}. Transaction amount: ₹{amount:,.2f} at {merchant} ({location})."
 
                     cur.execute(
                         """
@@ -117,10 +117,15 @@ def _insert_dynamic_records(count: int, anomaly_ratio: float = 0.3):
                     cur.execute(
                         """
                         INSERT INTO risklens.risk_evidence (
-                            risk_id, evidence_type, evidence_data
-                        ) VALUES (%s, 'transaction', %s);
+                            risk_id, evidence_type, metric_name,
+                            metric_value, description
+                        ) VALUES (%s, 'transaction', 'amount', %s, %s);
                         """,
-                        (risk_id, f'{{"transaction_id": {tx_id}, "amount": {amount}, "merchant": "{merchant}"}}')
+                        (
+                            risk_id,
+                            amount,
+                            f"Transaction {tx_code} at {merchant} ({location})"
+                        )
                     )
 
                     feed_item["risk_code"] = risk_code

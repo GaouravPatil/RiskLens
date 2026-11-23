@@ -62,9 +62,9 @@ api.interceptors.response.use(
    Authentication
    ================================ */
 
-export const login = async (email, password) => {
+export const login = async (username, password) => {
     const response = await api.post("/api/auth/login", {
-        email,
+        username,
         password,
     });
 

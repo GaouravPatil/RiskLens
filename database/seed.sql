@@ -14,7 +14,7 @@ VALUES
     ('ADMIN'),
     ('RISK_ANALYST'),
     ('RISK_MANAGER'),
-    ('VIEWER')
+    ('AUDITOR')
 ON CONFLICT (role_name) DO NOTHING;
 
 
@@ -29,7 +29,8 @@ INSERT INTO users (
     phone,
     department,
     home_location,
-    status
+    status,
+    password_hash
 )
 VALUES
 (
@@ -39,7 +40,8 @@ VALUES
     '9876543210',
     'Finance',
     'Hyderabad',
-    'active'
+    'active',
+    '$2b$12$DNdwq9K19.EBrPKp2t5HQucss7pbScfhufJcow47zeO7iij5AnW0a'
 ),
 (
     'U10002',
@@ -48,7 +50,8 @@ VALUES
     '9823456789',
     'Finance',
     'Pune',
-    'active'
+    'active',
+    '$2b$12$mbCitLXKwNHjCa1JYhegS.wSAmwrJjv9i/LsH89O45FndI7ClEH42'
 ),
 (
     'U10003',
@@ -57,7 +60,8 @@ VALUES
     '9988776655',
     'IT',
     'Mumbai',
-    'active'
+    'active',
+    '$2b$12$FjIpoAMA262H.NKdg1XPHefH9.iVwNw3baCJduMFee8bb0aoapKC2'
 ),
 (
     'U10004',
@@ -66,9 +70,11 @@ VALUES
     '9123456789',
     'Operations',
     'Bangalore',
-    'active'
+    'active',
+    '$2b$12$jQjIeKUhUT7GBKEMPMpR9OuFffbVEtBXCXYyvZ9/DYDt2lpqNbTCC'
 )
-ON CONFLICT (user_code) DO NOTHING;
+ON CONFLICT (user_code) DO UPDATE
+    SET password_hash = EXCLUDED.password_hash;
 
 
 -- ============================================================
@@ -151,13 +157,21 @@ ON CONFLICT (account_code) DO NOTHING;
 -- 4. USER ROLES
 -- ============================================================
 
+DELETE FROM user_roles
+WHERE user_id IN (
+    SELECT user_id
+    FROM users
+    WHERE user_code IN ('U10001', 'U10002', 'U10003', 'U10004')
+);
+
+
 INSERT INTO user_roles (user_id, role_id)
 SELECT
     u.user_id,
     r.role_id
 FROM users u
 JOIN roles r
-    ON r.role_name = 'RISK_ANALYST'
+    ON r.role_name = 'ADMIN'
 WHERE u.user_code = 'U10001'
 ON CONFLICT DO NOTHING;
 
@@ -179,7 +193,7 @@ SELECT
     r.role_id
 FROM users u
 JOIN roles r
-    ON r.role_name = 'ADMIN'
+    ON r.role_name = 'RISK_ANALYST'
 WHERE u.user_code = 'U10003'
 ON CONFLICT DO NOTHING;
 
@@ -190,7 +204,7 @@ SELECT
     r.role_id
 FROM users u
 JOIN roles r
-    ON r.role_name = 'VIEWER'
+    ON r.role_name = 'AUDITOR'
 WHERE u.user_code = 'U10004'
 ON CONFLICT DO NOTHING;
 

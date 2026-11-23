@@ -23,20 +23,12 @@ import { canUpdateStatus } from "./services/permissions";
 import {
   ShieldAlert,
   Activity,
-  Layers,
   Search,
   RefreshCw,
-  SlidersHorizontal,
-  Clock,
-  UserCheck,
-  Radio,
-  FileText,
   X,
   PieChart,
   ChevronRight,
-  TrendingUp,
   AlertTriangle,
-  CheckCircle2,
   Zap,
 } from "lucide-react";
 import "./App.css";
@@ -45,8 +37,27 @@ const STATUS_OPTIONS = [
   { value: "open", label: "Open" },
   { value: "investigating", label: "Investigating" },
   { value: "resolved", label: "Resolved" },
-  { value: "false_positive", label: "False Positive" },
+  { value: "false_positive", label: "False positive" },
 ];
+
+const PAGE_META = {
+  queue: {
+    title: "Cases",
+    subtitle: "Review risk events and update their investigation status.",
+  },
+  stream: {
+    title: "Live activity",
+    subtitle: "Generate sample data and watch new events arrive.",
+  },
+  analytics: {
+    title: "Analytics",
+    subtitle: "A quick read on severity, score ranges, and detection volume.",
+  },
+  audit: {
+    title: "Audit trail",
+    subtitle: "Status changes made by analysts, newest first.",
+  },
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -58,26 +69,20 @@ export default function App() {
   const [selectedRisk, setSelectedRisk] = useState(null);
 
   const [loading, setLoading] = useState(true);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  // Tab & Realtime controls
-  const [activeTab, setActiveTab] = useState("queue"); // 'queue' | 'stream' | 'analytics' | 'audit'
+  const [activeTab, setActiveTab] = useState("queue");
   const [autoPolling, setAutoPolling] = useState(true);
-  const [lastSync, setLastSync] = useState(null);
 
-  // Filters
   const [searchTerm, setSearchTerm] = useState("");
   const [severityFilter, setSeverityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [minScoreFilter, setMinScoreFilter] = useState(0);
 
   const canUpdate = canUpdateStatus(user);
-
-  /* ================================
-     Data Loading
-     ================================ */
+  const userRole = user?.role ?? user?.roles?.[0] ?? "USER";
+  const page = PAGE_META[activeTab];
 
   const loadRisks = useCallback(async (isBackground = false) => {
     try {
@@ -91,20 +96,15 @@ export default function App() {
 
       setRisks(riskData);
       setSummary(summaryData);
-      setLastSync(new Date());
     } catch (err) {
       console.error(err);
       if (err.response?.status !== 401) {
-        setError("Failed to fetch real-time database risk feeds.");
+        setError("Could not load risk data. Check the API connection.");
       }
     } finally {
       if (!isBackground) setLoading(false);
     }
   }, []);
-
-  /* ================================
-     Session Restore
-     ================================ */
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -138,10 +138,6 @@ export default function App() {
     }
   }, [user, loadRisks]);
 
-  /* ================================
-     Real-Time Auto-Polling (5s)
-     ================================ */
-
   useEffect(() => {
     if (!user || !autoPolling) return;
 
@@ -151,10 +147,6 @@ export default function App() {
 
     return () => clearInterval(interval);
   }, [user, autoPolling, loadRisks]);
-
-  /* ================================
-     Handlers
-     ================================ */
 
   const handleLogin = (loggedInUser) => {
     setSessionNotice("");
@@ -172,16 +164,21 @@ export default function App() {
 
   const handleRiskClick = async (riskId) => {
     try {
-      setDetailLoading(true);
       setError("");
       setSelectedRisk(await getRisk(riskId));
+
+      if (window.matchMedia("(max-width: 900px)").matches) {
+        requestAnimationFrame(() => {
+          document
+            .querySelector(".detail-panel")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
     } catch (err) {
       console.error(err);
       if (err.response?.status !== 401) {
-        setError("Failed to load risk details.");
+        setError("Could not load that case.");
       }
-    } finally {
-      setDetailLoading(false);
     }
   };
 
@@ -199,30 +196,23 @@ export default function App() {
       console.error(err);
       const resStatus = err.response?.status;
       if (resStatus === 403) {
-        setError("Your role does not permit status updates.");
+        setError("Your role does not allow status changes.");
       } else if (resStatus === 400) {
-        setError(err.response?.data?.detail ?? "Status change rejected.");
+        setError(err.response?.data?.detail ?? "That status change was rejected.");
       } else if (resStatus !== 401) {
-        setError("Failed to update status.");
+        setError("Could not update the case status.");
       }
     } finally {
       setUpdatingStatus(false);
     }
   };
 
-  /* ================================
-     Filtered Risks Computation
-     ================================ */
-
   const filteredRisks = useMemo(() => {
     return risks.filter((r) => {
-      // Severity
       if (severityFilter !== "all" && r.severity !== severityFilter) return false;
-      // Status
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
-      // Min score
       if (r.risk_score < minScoreFilter) return false;
-      // Search term
+
       if (searchTerm.trim()) {
         const query = searchTerm.toLowerCase();
         const code = (r.risk_code || "").toLowerCase();
@@ -236,21 +226,16 @@ export default function App() {
           summaryText.includes(query)
         );
       }
+
       return true;
     });
   }, [risks, severityFilter, statusFilter, minScoreFilter, searchTerm]);
 
-  /* ================================
-     Render Loading / Login
-     ================================ */
-
   if (!authChecked) {
     return (
-      <div className="app-container" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ color: "var(--accent-cyan)", display: "flex", alignItems: "center", gap: 10 }}>
-          <RefreshCw className="spin" size={24} />
-          <span>Initializing RiskLens Control Center...</span>
-        </div>
+      <div className="loading-screen">
+        <RefreshCw className="spin" size={18} />
+        <span>Loading RiskLens…</span>
       </div>
     );
   }
@@ -260,384 +245,443 @@ export default function App() {
   }
 
   return (
-    <div className="app-container">
-      {/* App Header */}
-      <header className="app-header">
+    <div className="app-shell">
+      <aside className="sidebar">
         <div className="brand-section">
           <div className="brand-logo">
-            <ShieldAlert size={22} />
+            <ShieldAlert size={18} />
           </div>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span className="brand-title">RiskLens</span>
-              <span className="brand-badge">Analyst Suite</span>
-            </div>
+            <div className="brand-title">RiskLens</div>
+            <div className="brand-subtitle">Risk operations</div>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="nav-tabs">
+        <nav className="sidebar-nav" aria-label="Main navigation">
           <button
-            className={`nav-tab-btn ${activeTab === "queue" ? "active" : ""}`}
+            type="button"
+            className={`nav-item ${activeTab === "queue" ? "active" : ""}`}
+            aria-current={activeTab === "queue" ? "page" : undefined}
             onClick={() => setActiveTab("queue")}
           >
             <ShieldAlert size={16} />
-            <span>Investigation Queue</span>
+            <span>Cases</span>
           </button>
-
           <button
-            className={`nav-tab-btn ${activeTab === "stream" ? "active" : ""}`}
+            type="button"
+            className={`nav-item ${activeTab === "stream" ? "active" : ""}`}
+            aria-current={activeTab === "stream" ? "page" : undefined}
             onClick={() => setActiveTab("stream")}
           >
-            <Zap size={16} className="text-amber-400" />
-            <span>Live Stream Feed</span>
+            <Zap size={16} />
+            <span>Live activity</span>
           </button>
-
           <button
-            className={`nav-tab-btn ${activeTab === "analytics" ? "active" : ""}`}
+            type="button"
+            className={`nav-item ${activeTab === "analytics" ? "active" : ""}`}
+            aria-current={activeTab === "analytics" ? "page" : undefined}
             onClick={() => setActiveTab("analytics")}
           >
             <PieChart size={16} />
-            <span>Analytics & Charts</span>
+            <span>Analytics</span>
           </button>
-
           <button
-            className={`nav-tab-btn ${activeTab === "audit" ? "active" : ""}`}
+            type="button"
+            className={`nav-item ${activeTab === "audit" ? "active" : ""}`}
+            aria-current={activeTab === "audit" ? "page" : undefined}
             onClick={() => setActiveTab("audit")}
           >
             <Activity size={16} />
-            <span>Audit Feed</span>
+            <span>Audit trail</span>
           </button>
         </nav>
 
-        {/* Controls & Profile */}
-        <div className="header-controls">
-          <div
-            className={`live-polling-toggle ${autoPolling ? "active" : ""}`}
-            onClick={() => setAutoPolling(!autoPolling)}
-            title="Toggle 5-second automatic database refresh"
-          >
-            <span className="live-pulse-dot" />
-            <span>{autoPolling ? "LIVE AUTO-POLL" : "PAUSED"}</span>
-          </div>
-
-          <button
-            className="chart-reset-btn"
-            onClick={() => loadRisks(false)}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px" }}
-            title="Fetch database risks immediately"
-          >
-            <RefreshCw size={14} className={loading ? "spin" : ""} />
-            <span>Sync</span>
-          </button>
-
-          <div className="user-profile-badge">
+        <div className="sidebar-footer">
+          <div className="user-profile">
             <div className="user-avatar">{user.full_name?.charAt(0) || "U"}</div>
             <div className="user-info">
               <span className="user-name">{user.full_name}</span>
-              <span className="user-role">{user.role}</span>
+              <span className="user-role">{userRole}</span>
             </div>
           </div>
-
-          <button className="btn-logout" onClick={handleLogout}>
-            Sign Out
+          <button type="button" className="btn-logout" onClick={handleLogout}>
+            Sign out
           </button>
         </div>
-      </header>
+      </aside>
 
-      {/* Main Content Area */}
-      <main className="dashboard-main">
-        {/* Realtime Ingestion Control Panel */}
-        <StreamControl onDataInserted={() => loadRisks(true)} />
-
-        {error && (
-          <div className="glass-panel" style={{ borderColor: "var(--accent-rose)", color: "var(--accent-rose)", marginBottom: 20, display: "flex", alignItems: "center", gap: 10 }}>
-            <AlertTriangle size={18} />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Top Metric Cards (Global Overview) */}
-        <div className="metrics-grid">
-          <div className="glass-card metric-card" style={{ "--card-accent": "var(--accent-cyan)" }}>
-            <div className="metric-header">
-              <span>Total Risks Monitored</span>
-              <div className="metric-icon-wrapper"><ShieldAlert className="icon-cyan" size={18} /></div>
-            </div>
-            <div className="metric-value">{summary?.total_risks ?? risks.length}</div>
-            <div className="metric-sub">Realtime PostgreSQL Feed</div>
+      <div className="app-main">
+        <header className="topbar">
+          <div>
+            <h1 className="page-title">{page.title}</h1>
+            <p className="page-subtitle">{page.subtitle}</p>
           </div>
 
-          <div className="glass-card metric-card" style={{ "--card-accent": "var(--accent-rose)" }}>
-            <div className="metric-header">
-              <span>Critical Severity</span>
-              <div className="metric-icon-wrapper"><AlertTriangle className="icon-rose" size={18} /></div>
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className={`auto-refresh-toggle ${autoPolling ? "on" : ""}`}
+              onClick={() => setAutoPolling(!autoPolling)}
+              aria-pressed={autoPolling}
+            >
+              <span className="dot" />
+              {autoPolling ? "Auto refresh on" : "Auto refresh off"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => loadRisks(false)}
+              disabled={loading}
+            >
+              <RefreshCw size={14} className={loading ? "spin" : ""} />
+              Refresh
+            </button>
+          </div>
+        </header>
+
+        <main className="dashboard-main">
+          {error && (
+            <div className="alert alert-error">
+              <AlertTriangle size={16} />
+              <span>{error}</span>
             </div>
-            <div className="metric-value" style={{ color: "var(--accent-rose)" }}>
-              {summary?.critical_risks ?? risks.filter((r) => r.severity === "critical").length}
+          )}
+
+          <div className="metrics-grid">
+            <div className="card metric-card">
+              <span className="metric-label">Total cases</span>
+              <div className="metric-value">
+                {summary?.total_risks ?? risks.length}
+              </div>
+              <span className="metric-sub">All recorded risk events</span>
             </div>
-            <div className="metric-sub">Immediate Action Required</div>
+
+            <div className="card metric-card">
+              <span className="metric-label">Critical</span>
+              <div className="metric-value">
+                {summary?.critical_risks ??
+                  risks.filter((r) => r.severity === "critical").length}
+              </div>
+              <span className="metric-sub">Needs immediate review</span>
+            </div>
+
+            <div className="card metric-card">
+              <span className="metric-label">Open cases</span>
+              <div className="metric-value">
+                {summary?.open_risks ??
+                  risks.filter((r) => r.status === "open").length}
+              </div>
+              <span className="metric-sub">Waiting on an analyst</span>
+            </div>
+
+            <div className="card metric-card">
+              <span className="metric-label">Average score</span>
+              <div className="metric-value">
+                {summary?.average_risk_score ?? "0.0"}
+              </div>
+              <span className="metric-sub">Across all cases</span>
+            </div>
           </div>
 
-          <div className="glass-card metric-card" style={{ "--card-accent": "var(--accent-purple)" }}>
-            <div className="metric-header">
-              <span>Active Open Cases</span>
-              <div className="metric-icon-wrapper"><Activity className="icon-purple" size={18} /></div>
-            </div>
-            <div className="metric-value" style={{ color: "var(--accent-purple)" }}>
-              {summary?.open_risks ?? risks.filter((r) => r.status === "open").length}
-            </div>
-            <div className="metric-sub">Pending Analyst Review</div>
-          </div>
+          {activeTab === "queue" && (
+            <>
+              <div className="toolbar-panel">
+                <div className="search-box">
+                  <Search size={16} className="search-icon" />
+                  <input
+                    type="search"
+                    className="search-input"
+                    placeholder="Search cases by code, type, entity, or summary"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                  />
+                </div>
 
-          <div className="glass-card metric-card" style={{ "--card-accent": "var(--accent-emerald)" }}>
-            <div className="metric-header">
-              <span>Avg Risk Score</span>
-              <div className="metric-icon-wrapper"><TrendingUp className="icon-emerald" size={18} /></div>
-            </div>
-            <div className="metric-value" style={{ color: "var(--accent-emerald)" }}>
-              {summary?.average_risk_score ?? "0.0"}
-            </div>
-            <div className="metric-sub">Across active threats</div>
-          </div>
-        </div>
+                <div className="filter-group">
+                  <select
+                    className="filter-select"
+                    value={severityFilter}
+                    onChange={(e) => setSeverityFilter(e.target.value)}
+                    aria-label="Filter by severity"
+                  >
+                    <option value="all">All severities</option>
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </select>
 
-        {/* TAB 1: INVESTIGATION QUEUE */}
-        {activeTab === "queue" && (
-          <>
-            {/* Search & Filter Toolbar */}
-            <div className="toolbar-panel">
-              <div className="search-box">
-                <Search size={16} className="search-icon" />
-                <input
-                  type="text"
-                  className="search-input"
-                  placeholder="Search by risk code, entity ID, threat type, summary..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
+                  <select
+                    className="filter-select"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    aria-label="Filter by status"
+                  >
+                    <option value="all">All statuses</option>
+                    <option value="open">Open</option>
+                    <option value="investigating">Investigating</option>
+                    <option value="resolved">Resolved</option>
+                    <option value="false_positive">False positive</option>
+                  </select>
+
+                  <select
+                    className="filter-select"
+                    value={minScoreFilter}
+                    onChange={(e) => setMinScoreFilter(Number(e.target.value))}
+                    aria-label="Minimum risk score"
+                  >
+                    <option value={0}>Any score</option>
+                    <option value={50}>Score 50+</option>
+                    <option value={75}>Score 75+</option>
+                    <option value={90}>Score 90+</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="filter-group">
-                <select
-                  className="filter-select"
-                  value={severityFilter}
-                  onChange={(e) => setSeverityFilter(e.target.value)}
-                >
-                  <option value="all">All Severities</option>
-                  <option value="critical">Critical Only</option>
-                  <option value="high">High Only</option>
-                  <option value="medium">Medium Only</option>
-                  <option value="low">Low Only</option>
-                </select>
-
-                <select
-                  className="filter-select"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="open">Open</option>
-                  <option value="investigating">Investigating</option>
-                  <option value="resolved">Resolved</option>
-                  <option value="false_positive">False Positive</option>
-                </select>
-
-                <select
-                  className="filter-select"
-                  value={minScoreFilter}
-                  onChange={(e) => setMinScoreFilter(Number(e.target.value))}
-                >
-                  <option value={0}>Min Score: Any</option>
-                  <option value={50}>Min Score: 50+</option>
-                  <option value={75}>Min Score: 75+</option>
-                  <option value={90}>Min Score: 90+</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Split View: Risks List + Detail Drawer */}
-            <div className={`workspace-grid ${selectedRisk ? "has-detail" : ""}`}>
-              <div className="risk-table-container">
-                {filteredRisks.length === 0 ? (
-                  <div className="glass-card" style={{ textAlign: "center", padding: "48px 0", color: "var(--text-dim)" }}>
-                    <ShieldAlert size={36} style={{ marginBottom: 12 }} />
-                    <p>No risk events match the current filter criteria.</p>
-                  </div>
-                ) : (
-                  filteredRisks.map((risk) => {
-                    const isSelected = selectedRisk?.risk_id === risk.risk_id;
-                    return (
-                      <div
-                        key={risk.risk_id}
-                        className={`risk-item-card ${isSelected ? "selected" : ""}`}
-                        onClick={() => handleRiskClick(risk.risk_id)}
-                      >
-                        <div className="risk-main-info">
-                          <div className={`score-badge severity-${risk.severity}`}>
-                            {Math.round(risk.risk_score)}
-                          </div>
-                          <div className="risk-details-col">
-                            <div className="risk-code-title">
-                              <span className="risk-code">{risk.risk_code}</span>
-                              <span className="risk-type-tag">
-                                {risk.risk_type?.replace(/_/g, " ")}
-                              </span>
-                            </div>
-                            <div className="risk-entity-row">
-                              <span>Entity: <strong>{risk.entity_type} ({risk.entity_id})</strong></span>
-                              <span>•</span>
-                              <span>Detected: {new Date(risk.detected_at).toLocaleString()}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                          <span className={`status-badge badge-${risk.status}`}>
-                            {risk.status?.replace("_", " ")}
-                          </span>
-                          <ChevronRight size={18} className="icon-muted" />
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Detail Panel */}
-              {selectedRisk && (
-                <div className="glass-card detail-panel">
-                  <div className="detail-header">
+              <div
+                className={`workspace-grid ${selectedRisk ? "has-detail" : ""}`}
+              >
+                <section className="panel case-list-panel">
+                  <div className="panel-header">
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                        <span className="risk-code" style={{ fontSize: 18 }}>{selectedRisk.risk_code}</span>
-                        <span className={`severity-tag severity-${selectedRisk.severity}`}>
-                          {selectedRisk.severity}
-                        </span>
-                      </div>
-                      <span className="risk-type-tag" style={{ fontSize: 13 }}>
-                        {selectedRisk.risk_type?.replace(/_/g, " ")}
-                      </span>
-                    </div>
-
-                    <button className="btn-close-detail" onClick={() => setSelectedRisk(null)}>
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  {/* Analyst Status Control */}
-                  <div className="status-controls-section">
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)" }}>
-                      UPDATE INVESTIGATION STATUS
-                    </span>
-                    {!canUpdate ? (
-                      <span style={{ fontSize: 12, color: "var(--accent-amber)" }}>
-                        Your role ({user.role}) is read-only.
-                      </span>
-                    ) : (
-                      <div className="status-btn-group">
-                        {STATUS_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.value}
-                            disabled={updatingStatus}
-                            className={`status-option-btn ${selectedRisk.status === opt.value ? "active" : ""}`}
-                            onClick={() => handleStatusUpdate(opt.value)}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* AI Summary */}
-                  {selectedRisk.ai_summary && (
-                    <div className="glass-panel">
-                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--accent-cyan)", display: "block", marginBottom: 6 }}>
-                        AI RISK ASSESSMENT
-                      </span>
-                      <p style={{ fontSize: 12, color: "var(--text-main)", lineHeight: "1.5" }}>
-                        {selectedRisk.ai_summary}
+                      <h2 className="panel-title">Case queue</h2>
+                      <p className="panel-subtitle">
+                        Sorted by risk score, highest first
                       </p>
                     </div>
-                  )}
-
-                  {/* Evidence Items */}
-                  <div>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)", display: "block", marginBottom: 10 }}>
-                      INSPECTED EVIDENCE & METRICS ({selectedRisk.evidence?.length || 0})
+                    <span className="panel-meta">
+                      {filteredRisks.length} of {risks.length}
                     </span>
-                    {selectedRisk.evidence?.map((ev) => (
-                      <div key={ev.evidence_id} className="evidence-card">
-                        <div className="evidence-header">
-                          <span className="evidence-type">{ev.evidence_type}</span>
-                          <span className="evidence-value">{ev.metric_name}: {ev.metric_value}</span>
+                  </div>
+
+                  <div className="risk-table-container">
+                    {filteredRisks.length === 0 ? (
+                      <div className="empty-state">
+                        <ShieldAlert size={28} className="icon-muted" />
+                        <p>No cases match these filters.</p>
+                        <span>Try clearing the search or status filter.</span>
+                      </div>
+                    ) : (
+                      filteredRisks.map((risk) => {
+                        const isSelected = selectedRisk?.risk_id === risk.risk_id;
+
+                        return (
+                          <div
+                            key={risk.risk_id}
+                            className={`risk-item-card ${isSelected ? "selected" : ""}`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleRiskClick(risk.risk_id)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                handleRiskClick(risk.risk_id);
+                              }
+                            }}
+                          >
+                            <div className="risk-main-info">
+                              <div
+                                className={`score-badge severity-${risk.severity}`}
+                                title={`${risk.severity} severity`}
+                              >
+                                {Math.round(risk.risk_score)}
+                              </div>
+                              <div className="risk-details-col">
+                                <div className="risk-code-title">
+                                  <span className="risk-code">
+                                    {risk.risk_code}
+                                  </span>
+                                  <span className="risk-type-tag">
+                                    {risk.risk_type?.replace(/_/g, " ").toLowerCase()}
+                                  </span>
+                                </div>
+                                <div className="risk-entity-row">
+                                  <span>
+                                    {risk.entity_type} #{risk.entity_id}
+                                  </span>
+                                  <span className="separator">·</span>
+                                  <span>
+                                    Detected{" "}
+                                    {new Date(risk.detected_at).toLocaleString()}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="risk-row-end">
+                              <span
+                                className={`status-badge badge-${risk.status}`}
+                              >
+                                {risk.status?.replace("_", " ")}
+                              </span>
+                              <ChevronRight size={16} className="icon-muted" />
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+
+                {selectedRisk && (
+                  <aside className="panel detail-panel">
+                    <div className="detail-header">
+                      <div>
+                        <div className="detail-title-row">
+                          <span className="risk-code">
+                            {selectedRisk.risk_code}
+                          </span>
+                          <span
+                            className={`severity-tag severity-${selectedRisk.severity}`}
+                          >
+                            {selectedRisk.severity}
+                          </span>
                         </div>
-                        <div className="evidence-desc">{ev.description}</div>
+                        <span className="risk-type-tag">
+                          {selectedRisk.risk_type?.replace(/_/g, " ").toLowerCase()}
+                        </span>
                       </div>
-                    ))}
-                  </div>
 
-                  {/* Status History */}
-                  <div>
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)", display: "block", marginBottom: 10 }}>
-                      AUDIT HISTORY
-                    </span>
-                    {selectedRisk.status_history?.map((h) => (
-                      <div key={h.history_id} style={{ fontSize: 11, padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", display: "flex", justifyContent: "space-between" }}>
-                        <span>
-                          {h.old_status || "open"} → <strong>{h.new_status}</strong> by {h.reviewed_by_name || `U${h.reviewed_by}`}
-                        </span>
-                        <span style={{ color: "var(--text-dim)" }}>
-                          {new Date(h.changed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </span>
+                      <button
+                        type="button"
+                        className="btn-close-detail"
+                        onClick={() => setSelectedRisk(null)}
+                        aria-label="Close case details"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <div className="detail-section">
+                      <span className="detail-label">Status</span>
+                      {!canUpdate ? (
+                        <p className="read-only-note">
+                          Your role ({userRole}) can view cases but not change
+                          them.
+                        </p>
+                      ) : (
+                        <div className="status-btn-group">
+                          {STATUS_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              disabled={updatingStatus}
+                              className={`status-option-btn ${
+                                selectedRisk.status === opt.value ? "active" : ""
+                              }`}
+                              onClick={() => handleStatusUpdate(opt.value)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {selectedRisk.ai_summary && (
+                      <div className="detail-section">
+                        <span className="detail-label">Summary</span>
+                        <p className="detail-text">
+                          {selectedRisk.ai_summary.replace(
+                            /^\[AI Alert\]\s*/i,
+                            ""
+                          )}
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                    )}
+
+                    <div className="detail-section">
+                      <span className="detail-label">
+                        Evidence ({selectedRisk.evidence?.length || 0})
+                      </span>
+                      {selectedRisk.evidence?.length ? (
+                        selectedRisk.evidence.map((ev) => (
+                          <div key={ev.evidence_id} className="evidence-card">
+                            <div className="evidence-header">
+                              <span className="evidence-type">
+                                {ev.evidence_type}
+                              </span>
+                              <span className="evidence-value">
+                                {ev.metric_name}: {ev.metric_value}
+                              </span>
+                            </div>
+                            {ev.description && (
+                              <div className="evidence-desc">
+                                {ev.description}
+                              </div>
+                            )}
+                          </div>
+                        ))
+                      ) : (
+                        <p className="muted-text">No evidence recorded.</p>
+                      )}
+                    </div>
+
+                    <div className="detail-section">
+                      <span className="detail-label">Status history</span>
+                      {selectedRisk.status_history?.length ? (
+                        selectedRisk.status_history.map((h) => (
+                          <div key={h.history_id} className="history-row">
+                            <span>
+                              {h.old_status || "open"} →{" "}
+                              <strong>{h.new_status}</strong>
+                              {" · "}
+                              {h.reviewed_by_name || `User #${h.reviewed_by}`}
+                            </span>
+                            <span className="history-time">
+                              {new Date(h.changed_at).toLocaleString([], {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="muted-text">No status changes yet.</p>
+                      )}
+                    </div>
+                  </aside>
+                )}
+              </div>
+            </>
+          )}
+
+          {activeTab === "stream" && (
+            <>
+              <StreamControl onDataInserted={() => loadRisks(true)} />
+              <LiveActivityFeed />
+            </>
+          )}
+
+          {activeTab === "analytics" && (
+            <div className="chart-matrix">
+              <SeverityDonutChart
+                risks={risks}
+                activeFilter={severityFilter}
+                onSelectSeverity={(sev) => {
+                  setSeverityFilter(sev);
+                  setActiveTab("queue");
+                }}
+              />
+              <RiskScoreHistogram risks={risks} />
+              <EntityBreakdownChart risks={risks} />
+              <RiskTimelineChart risks={risks} />
             </div>
-          </>
-        )}
+          )}
 
-        {/* TAB 2: LIVE STREAM FEED */}
-        {activeTab === "stream" && (
-          <LiveActivityFeed
-            onSelectRisk={(id) => {
-              handleRiskClick(id);
-              setActiveTab("queue");
-            }}
-          />
-        )}
-
-        {/* TAB 3: ANALYTICS & CHARTS */}
-        {activeTab === "analytics" && (
-          <div className="chart-matrix">
-            <SeverityDonutChart
+          {activeTab === "audit" && (
+            <AuditFeed
               risks={risks}
-              activeFilter={severityFilter}
-              onSelectSeverity={(sev) => {
-                setSeverityFilter(sev);
+              onSelectRisk={(id) => {
+                handleRiskClick(id);
                 setActiveTab("queue");
               }}
             />
-            <RiskScoreHistogram risks={risks} />
-            <EntityBreakdownChart risks={risks} />
-            <RiskTimelineChart risks={risks} />
-          </div>
-        )}
-
-        {/* TAB 4: AUDIT STREAM */}
-        {activeTab === "audit" && (
-          <AuditFeed
-            risks={risks}
-            onSelectRisk={(id) => {
-              handleRiskClick(id);
-              setActiveTab("queue");
-            }}
-          />
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

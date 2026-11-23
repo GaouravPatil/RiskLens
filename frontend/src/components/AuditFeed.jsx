@@ -1,31 +1,15 @@
-import React from "react";
-import { Activity, ShieldCheck, Clock, User, ArrowRight, FileText } from "lucide-react";
+import { useMemo } from "react";
+import { Activity, Clock } from "lucide-react";
 
-const getStatusBadgeClass = (status) => {
-  switch (status) {
-    case "open":
-      return "badge-open";
-    case "investigating":
-      return "badge-investigating";
-    case "resolved":
-      return "badge-resolved";
-    case "false_positive":
-      return "badge-false-positive";
-    default:
-      return "";
-  }
-};
-
-const formatStatusLabel = (status) => {
+const formatStatus = (status) => {
   if (!status) return "Unknown";
-  return status.replace("_", " ").toUpperCase();
+  return status.replace(/_/g, " ");
 };
 
 export default function AuditFeed({ risks = [], onSelectRisk }) {
-  // Extract all status history items across all risks
-  const activityStream = React.useMemo(() => {
+  const activityStream = useMemo(() => {
     const items = [];
-    
+
     risks.forEach((risk) => {
       if (risk.reviewed_at) {
         items.push({
@@ -36,73 +20,90 @@ export default function AuditFeed({ risks = [], onSelectRisk }) {
           severity: risk.severity,
           status: risk.status,
           reviewedBy: risk.reviewed_by,
+          reviewedByName: risk.reviewed_by_name,
           timestamp: risk.reviewed_at,
           summary: risk.ai_summary,
         });
       }
     });
 
-    // Sort by timestamp descending
     return items.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
   }, [risks]);
 
   return (
-    <div className="glass-card audit-feed-container">
-      <div className="chart-header">
-        <div className="chart-title">
-          <Activity className="icon-cyan" size={20} />
-          <span>Realtime System & Analyst Activity Stream</span>
+    <section className="panel audit-panel">
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">
+            <Activity size={16} className="title-icon" />
+            Recent status changes
+          </h2>
+          <p className="panel-subtitle">
+            Every case that has been reviewed, newest first.
+          </p>
         </div>
-        <span className="chart-subtitle">{activityStream.length} Audit Events Logged</span>
+        <span className="panel-meta">
+          {activityStream.length} {activityStream.length === 1 ? "entry" : "entries"}
+        </span>
       </div>
 
       {activityStream.length === 0 ? (
-        <div className="empty-audit-state">
-          <Clock size={32} className="icon-muted" />
-          <p>No recent status modifications recorded.</p>
-          <span className="empty-sub">Changes made by analysts will appear here in real time.</span>
+        <div className="empty-state">
+          <Clock size={26} className="icon-muted" />
+          <p>Nothing here yet.</p>
+          <span>Status changes made in the case view will show up here.</span>
         </div>
       ) : (
-        <div className="audit-timeline-list">
+        <div className="audit-list">
           {activityStream.map((item) => (
-            <div key={item.id} className="audit-item-card glass-panel" onClick={() => onSelectRisk(item.riskId)}>
-              <div className="audit-item-header">
-                <div className="audit-risk-meta">
-                  <span className="audit-code">{item.riskCode}</span>
+            <button
+              key={item.id}
+              type="button"
+              className="audit-row"
+              onClick={() => onSelectRisk(item.riskId)}
+            >
+              <div className="audit-main">
+                <div className="audit-line">
+                  <span className="risk-code">{item.riskCode}</span>
                   <span className={`severity-tag severity-${item.severity}`}>
                     {item.severity}
                   </span>
-                  <span className="audit-type">{item.riskType?.replace("_", " ")}</span>
-                </div>
-                <div className="audit-time">
-                  <Clock size={12} />
-                  <span>{new Date(item.timestamp).toLocaleString()}</span>
-                </div>
-              </div>
-
-              <div className="audit-item-body">
-                <div className="audit-reviewer">
-                  <User size={14} className="icon-purple" />
-                  <span>Reviewer ID: <strong>U{item.reviewedBy || "10001"}</strong></span>
-                </div>
-                <div className="audit-status-change">
-                  <span>Current Status:</span>
-                  <span className={`status-badge ${getStatusBadgeClass(item.status)}`}>
-                    {formatStatusLabel(item.status)}
+                  <span className="audit-type">
+                    {item.riskType?.replace(/_/g, " ").toLowerCase()}
                   </span>
                 </div>
+                <div className="audit-meta">
+                  <span>
+                    Changed to{" "}
+                    <span className={`status-badge badge-${item.status}`}>
+                      {formatStatus(item.status)}
+                    </span>
+                  </span>
+                  <span className="separator">·</span>
+                  <span>
+                    {item.reviewedByName ||
+                      (item.reviewedBy ? `User #${item.reviewedBy}` : "Unknown reviewer")}
+                  </span>
+                </div>
+                {item.summary && (
+                  <p className="audit-summary">
+                    {item.summary.replace(/^\[AI Alert\]\s*/i, "")}
+                  </p>
+                )}
               </div>
 
-              {item.summary && (
-                <div className="audit-summary-snippet">
-                  <FileText size={12} />
-                  <span>{item.summary}</span>
-                </div>
-              )}
-            </div>
+              <span className="audit-time">
+                {new Date(item.timestamp).toLocaleString([], {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            </button>
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

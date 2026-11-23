@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
-import { Activity, AlertTriangle, CheckCircle2, ShieldAlert, ArrowUpRight, Clock, Zap } from "lucide-react";
+import { Activity, ShieldAlert, ArrowUpRight } from "lucide-react";
 import { getSimulationFeed } from "../services/api";
 
-export default function LiveActivityFeed({ onSelectRisk }) {
+export default function LiveActivityFeed() {
   const [feed, setFeed] = useState([]);
   const [active, setActive] = useState(false);
   const [filterAnomalies, setFilterAnomalies] = useState(false);
@@ -27,105 +27,94 @@ export default function LiveActivityFeed({ onSelectRisk }) {
     ? feed.filter((item) => item.type === "risk_event")
     : feed;
 
-  const getSeverityBadge = (severity) => {
-    switch (severity) {
-      case "critical":
-        return "badge-severity-critical";
-      case "high":
-        return "badge-severity-high";
-      case "medium":
-        return "badge-severity-medium";
-      case "low":
-        return "badge-severity-low";
-      default:
-        return "badge-severity-low";
-    }
-  };
-
   return (
-    <div className="glass-card live-feed-container">
-      <div className="feed-header">
-        <div className="flex items-center gap-2">
-          <Activity className={`h-5 w-5 ${active ? "text-emerald-400 animate-pulse" : "text-slate-400"}`} />
-          <h3 className="text-lg font-semibold text-white">Live Data Ingestion Feed</h3>
+    <section className="panel feed-panel">
+      <div className="panel-header">
+        <div>
+          <h2 className="panel-title">
+            <Activity size={16} className="title-icon" />
+            Incoming events
+          </h2>
+          <p className="panel-subtitle">
+            {active
+              ? "New rows appear here every couple of seconds."
+              : "Recent simulated transactions and risk events."}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <label className="filter-checkbox-label">
-            <input
-              type="checkbox"
-              checked={filterAnomalies}
-              onChange={(e) => setFilterAnomalies(e.target.checked)}
-              className="checkbox-custom"
-            />
-            <span>Show Anomalies Only</span>
-          </label>
-        </div>
+        <label className="checkbox-label">
+          <input
+            type="checkbox"
+            checked={filterAnomalies}
+            onChange={(e) => setFilterAnomalies(e.target.checked)}
+          />
+          <span>Anomalies only</span>
+        </label>
       </div>
 
-      <div className="feed-list-wrapper">
-        {displayedFeed.length === 0 ? (
-          <div className="empty-feed">
-            <Zap className="h-8 w-8 text-slate-500 mb-2" />
-            <p>No live streaming records ingested yet.</p>
-            <span className="text-xs text-slate-400">Click "Live Stream" or "Generate Batch" above to start dynamic ingestion.</span>
-          </div>
-        ) : (
-          <div className="feed-items-list">
-            {displayedFeed.map((item, idx) => {
-              const isRisk = item.type === "risk_event";
-              const timeStr = new Date(item.timestamp).toLocaleTimeString();
+      {displayedFeed.length === 0 ? (
+        <div className="empty-state">
+          <Activity size={26} className="icon-muted" />
+          <p>No events yet.</p>
+          <span>
+            Use “Start stream” or “Insert sample data” to populate this list.
+          </span>
+        </div>
+      ) : (
+        <ul className="feed-list">
+          {displayedFeed.map((item, idx) => {
+            const isRisk = item.type === "risk_event";
+            const timeStr = new Date(item.timestamp).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            });
 
-              return (
-                <div
-                  key={`${item.code}-${idx}`}
-                  className={`feed-item glass-card-subtle ${isRisk ? "risk-item" : "tx-item"} animate-slideDown`}
-                >
-                  <div className="feed-item-header">
-                    <div className="flex items-center gap-2">
-                      {isRisk ? (
-                        <ShieldAlert className="h-4 w-4 text-rose-400" />
-                      ) : (
-                        <ArrowUpRight className="h-4 w-4 text-blue-400" />
-                      )}
-                      <span className="code-text font-mono">{item.risk_code || item.code}</span>
-                    </div>
+            return (
+              <li
+                key={`${item.code}-${idx}`}
+                className={`feed-item ${isRisk ? "is-risk" : ""}`}
+              >
+                <span className="feed-icon">
+                  {isRisk ? (
+                    <ShieldAlert size={15} />
+                  ) : (
+                    <ArrowUpRight size={15} />
+                  )}
+                </span>
 
-                    <div className="flex items-center gap-2">
-                      {isRisk && (
-                        <span className={`severity-badge ${getSeverityBadge(item.severity)}`}>
-                          {item.severity.toUpperCase()} ({item.score})
-                        </span>
-                      )}
-                      <span className="time-badge">
-                        <Clock className="h-3 w-3 inline mr-1" />
-                        {timeStr}
+                <div className="feed-body">
+                  <div className="feed-line">
+                    <span className="feed-code">
+                      {item.risk_code || item.code}
+                    </span>
+                    {isRisk && (
+                      <span
+                        className={`severity-tag severity-${item.severity}`}
+                      >
+                        {item.severity} · {item.score}
                       </span>
-                    </div>
+                    )}
                   </div>
-
-                  <div className="feed-item-body mt-1">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-slate-300">
-                        Merchant: <strong className="text-white">{item.merchant}</strong> ({item.location})
-                      </span>
-                      <span className="font-semibold text-emerald-400">
-                        ₹{item.amount?.toLocaleString()}
-                      </span>
-                    </div>
-
+                  <div className="feed-meta">
+                    {item.merchant} · {item.location}
                     {isRisk && item.risk_type && (
-                      <p className="risk-type-desc mt-1 text-xs text-rose-300">
-                        Triggered Risk Pattern: <strong>{item.risk_type.replace(/_/g, " ").toUpperCase()}</strong>
-                      </p>
+                      <> · {item.risk_type.replace(/_/g, " ").toLowerCase()}</>
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
+
+                <div className="feed-end">
+                  <span className="feed-amount">
+                    ₹{item.amount?.toLocaleString()}
+                  </span>
+                  <span className="feed-time">{timeStr}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

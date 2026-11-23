@@ -23,8 +23,7 @@ RiskLens is a full-stack risk management platform designed for monitoring financ
                                              ▼
                                ┌───────────────────────────┐
                                │      FastAPI Backend      │
-                               │  • JWT Authentication     │
-                               │  • Rate Limiting          │
+                               │  • Simple JWT Session     │
                                │  • Audit Trail API        │
                                └─────────────┬─────────────┘
                                              │ REST API (Vite env)
@@ -43,25 +42,23 @@ RiskLens is a full-stack risk management platform designed for monitoring financ
 
 ### 1. Database Setup (PostgreSQL)
 
-Create database `risklens_db` and apply schema, migration, seed, ETL, and analytics scripts:
+Create database `risklens` and apply the schema, seed, ETL, and analytics scripts:
 
 ```bash
 # Create database
-createdb risklens_db
+createdb risklens
 
-# Initialize database schema and data
-psql -d risklens_db -f database/schema.sql
-psql -d risklens_db -f database/migrations/001_auth_and_status_history.sql
-psql -d risklens_db -f database/migrations/002_status_history_reviewer_fk.sql
-psql -d risklens_db -f database/seed.sql
+# Initialize database schema and demo data
+psql -d risklens -f database/schema.sql
+psql -d risklens -f database/seed.sql
 
 # Run ETL & Analytics pipeline
-psql -d risklens_db -f database/etl/staging.sql
-psql -d risklens_db -f database/etl/load_core.sql
-psql -d risklens_db -f database/analytics/risk_events.sql
-psql -d risklens_db -f database/analytics/risk_features.sql
-psql -d risklens_db -f database/analytics/risk_scoring.sql
-psql -d risklens_db -f database/analytics/risk_decisions.sql
+psql -d risklens -f database/etl/staging.sql
+psql -d risklens -f database/etl/load_core.sql
+psql -d risklens -f database/analytics/risk_events.sql
+psql -d risklens -f database/analytics/risk_features.sql
+psql -d risklens -f database/analytics/risk_scoring.sql
+psql -d risklens -f database/analytics/risk_decisions.sql
 ```
 
 ### 2. Backend Setup (FastAPI)
@@ -100,14 +97,17 @@ npm run dev
 
 ---
 
-## Seed User Accounts
+## Demo User Accounts
 
-| Username | Password | Role | Description |
+Sign in with either the user code or email. The demo password is the same
+for every account: `Password123!`.
+
+| Username | Email | Password | Role |
 |---|---|---|---|
-| `U10001` | `Password123!` | ADMIN | System Administrator |
-| `U10002` | `Password123!` | RISK_MANAGER | Risk Operations Manager |
-| `U10003` | `Password123!` | RISK_ANALYST | Lead Risk Analyst |
-| `U10004` | `Password123!` | AUDITOR | Read-Only Compliance Auditor |
+| `U10001` | `rahul@example.com` | `Password123!` | ADMIN |
+| `U10002` | `priya@example.com` | `Password123!` | RISK_MANAGER |
+| `U10003` | `amit@example.com` | `Password123!` | RISK_ANALYST |
+| `U10004` | `sneha@example.com` | `Password123!` | AUDITOR |
 
 ---
 
@@ -117,13 +117,14 @@ npm run dev
 RiskLens/
 ├── backend/
 │   ├── app/
+│   │   ├── auth.py           # Password hashing & JWT tokens
 │   │   ├── database.py       # Connection pool & DB helpers
-│   │   ├── dependencies.py   # Auth & Role verification
-│   │   ├── main.py           # FastAPI entrypoint & middleware
-│   │   ├── security.py       # Password hashing & JWT tokens
+│   │   ├── dependencies.py   # Auth & role verification
+│   │   ├── main.py           # FastAPI entrypoint & CORS
 │   │   └── routes/
 │   │       ├── auth.py       # /api/auth endpoints
-│   │       └── risks.py      # /api/risks endpoints
+│   │       ├── risks.py      # /api/risks endpoints
+│   │       └── simulation.py # Live demo data generation
 │   └── requirements.txt
 ├── database/
 │   ├── analytics/            # SQL risk detection & scoring rules

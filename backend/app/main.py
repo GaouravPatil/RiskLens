@@ -1,10 +1,8 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
 
-from app.config import ALLOWED_ORIGINS
-from app.limiter import limiter
 from app.routes import auth, risks, simulation
 
 app = FastAPI(
@@ -13,15 +11,14 @@ app = FastAPI(
     version="1.0.0"
 )
 
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+origins = os.getenv(
+    "ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173"
+)
 
-# CORS Middleware — registered before routers so Starlette wraps
-# them outermost and every response (including error responses
-# from validation or middleware) gets the correct CORS headers.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
+    allow_origins=[o.strip() for o in origins.split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -35,7 +32,7 @@ app.include_router(simulation.router)
 @app.get("/")
 def root():
     return {
-        "service": "RiskLens API",
+        "service": "RiskLens",
         "status": "running"
     }
 

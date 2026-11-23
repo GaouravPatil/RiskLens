@@ -2,11 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from psycopg2 import errors
 from pydantic import BaseModel
 from app.database import get_connection
-from app.dependencies import (
-    get_current_user,
-    get_current_user_id,
-    require_roles,
-)
+from app.dependencies import get_current_user, require_roles
 
 router = APIRouter(prefix="/api/risks", tags=["Risks"])
 
@@ -40,8 +36,13 @@ def get_risks(
                     re.severity,
                     re.detected_at,
                     re.status,
-                    re.ai_summary
+                    re.ai_summary,
+                    re.reviewed_by,
+                    re.reviewed_at,
+                    u.full_name AS reviewed_by_name
                 FROM risklens.risk_events re
+                LEFT JOIN risklens.users u
+                    ON u.user_id = re.reviewed_by
                 WHERE 1=1
             """
 
@@ -140,11 +141,11 @@ class RiskStatusUpdate(BaseModel):
 def update_risk_status(
     risk_id: int,
     payload: RiskStatusUpdate,
-    reviewed_by: int = Depends(get_current_user_id),
     current_user: dict = Depends(
         require_roles("ADMIN", "RISK_ANALYST", "RISK_MANAGER")
     )
 ):
+    reviewed_by = int(current_user["sub"])
     status = payload.status
 
     if status not in ALLOWED_STATUSES:

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Play, Square, Zap, Layers, Activity, RefreshCw, X, Sliders, CheckCircle2 } from "lucide-react";
+import { Play, Square, RefreshCw, X, CheckCircle2 } from "lucide-react";
 import {
   getSimulationStatus,
   startSimulation,
@@ -7,18 +7,20 @@ import {
   triggerBatchGeneration,
 } from "../services/api";
 
+const BATCH_SIZES = [20, 50, 100, 250, 500];
+
 export default function StreamControl({ onDataInserted }) {
   const [active, setActive] = useState(false);
   const [generatedCount, setGeneratedCount] = useState(0);
   const [eventsPerSec, setEventsPerSec] = useState(2.0);
   const [loading, setLoading] = useState(false);
 
-  // Batch modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [batchCount, setBatchCount] = useState(50);
   const [anomalyRatio, setAnomalyRatio] = useState(0.3);
   const [generating, setGenerating] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const fetchStatus = async () => {
     try {
@@ -40,6 +42,7 @@ export default function StreamControl({ onDataInserted }) {
   const handleToggleStream = async () => {
     try {
       setLoading(true);
+      setErrorMsg("");
       if (active) {
         await stopSimulation();
         setActive(false);
@@ -50,108 +53,123 @@ export default function StreamControl({ onDataInserted }) {
       if (onDataInserted) onDataInserted();
     } catch (err) {
       console.error("Failed to toggle simulation stream", err);
+      setErrorMsg("Could not change the simulator state.");
     } finally {
       setLoading(false);
     }
+  };
+
+  const closeModal = () => {
+    if (generating) return;
+    setModalOpen(false);
+    setSuccessMsg("");
+    setErrorMsg("");
   };
 
   const handleGenerateBatch = async () => {
     try {
       setGenerating(true);
       setSuccessMsg("");
+      setErrorMsg("");
       const res = await triggerBatchGeneration(batchCount, anomalyRatio);
-      setSuccessMsg(`Successfully inserted ${res.inserted_count} dynamic records into PostgreSQL!`);
+      setSuccessMsg(`Inserted ${res.inserted_count} sample records.`);
       fetchStatus();
       if (onDataInserted) onDataInserted();
       setTimeout(() => {
         setSuccessMsg("");
         setModalOpen(false);
-      }, 1500);
+      }, 1400);
     } catch (err) {
       console.error("Failed to generate batch", err);
+      setErrorMsg("Could not insert sample records. Try a smaller batch.");
     } finally {
       setGenerating(false);
     }
   };
 
   return (
-    <div className="stream-control-wrapper">
-      {/* Live Stream Status & Toggle Bar */}
-      <div className="stream-bar glass-card">
-        <div className="stream-info">
-          <div className={`pulse-indicator ${active ? "active" : ""}`}>
-            <span className="pulse-dot"></span>
-            <span className="pulse-text">
-              {active ? `LIVE INGESTION (${eventsPerSec} evt/s)` : "INGESTION IDLE"}
-            </span>
-          </div>
-          <div className="stream-stat">
-            <Activity className="stat-icon" />
-            <span>{generatedCount.toLocaleString()} Dynamic Events Inserted</span>
+    <div className="stream-control">
+      <div className="panel stream-bar">
+        <div className="stream-status">
+          <span className={`status-dot ${active ? "live" : ""}`} />
+          <div>
+            <div className="stream-state">
+              {active ? "Streaming" : "Not streaming"}
+            </div>
+            <div className="stream-detail">
+              {active
+                ? `About ${eventsPerSec} events per second`
+                : "Start the simulator to add events continuously"}{" "}
+              · {generatedCount.toLocaleString()} events generated
+            </div>
           </div>
         </div>
 
         <div className="stream-actions">
           <button
+            type="button"
+            className="btn"
             onClick={handleToggleStream}
             disabled={loading}
-            className={`btn-stream-toggle ${active ? "active-btn" : ""}`}
-            title={active ? "Pause live event streaming" : "Start real-time dynamic event streaming"}
           >
-            {active ? (
-              <>
-                <Square className="btn-icon" /> Stop Stream
-              </>
-            ) : (
-              <>
-                <Play className="btn-icon" /> Live Stream
-              </>
-            )}
+            {active ? <Square size={14} /> : <Play size={14} />}
+            {active ? "Stop stream" : "Start stream"}
           </button>
-
           <button
-            onClick={() => setModalOpen(true)}
-            className="btn-batch-modal"
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setErrorMsg("");
+              setModalOpen(true);
+            }}
           >
-            <Zap className="btn-icon text-amber-400" />
-            <span>Generate Batch</span>
+            Insert sample data
           </button>
         </div>
       </div>
 
-      {/* Batch Generator Modal */}
+      {errorMsg && !modalOpen && (
+        <div className="alert alert-error stream-alert">{errorMsg}</div>
+      )}
+
       {modalOpen && (
-        <div className="modal-backdrop" onClick={() => setModalOpen(false)}>
+        <div className="modal-overlay" onClick={closeModal}>
           <div
-            className="modal-content glass-card animate-fadeIn"
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="batch-modal-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <div className="flex items-center gap-2">
-                <Zap className="h-5 w-5 text-amber-400" />
-                <h3>Dynamic Data Generator</h3>
+              <div>
+                <h3 id="batch-modal-title" className="modal-title">
+                  Insert sample data
+                </h3>
+                <p className="modal-subtitle">
+                  Adds synthetic transactions and risk events to the database.
+                </p>
               </div>
               <button
-                className="close-btn"
-                onClick={() => setModalOpen(false)}
+                type="button"
+                className="btn-icon-only"
+                onClick={closeModal}
+                aria-label="Close"
+                disabled={generating}
               >
-                <X className="h-5 w-5" />
+                <X size={16} />
               </button>
             </div>
 
-            <p className="modal-desc">
-              Instantly generate and insert dynamic synthetic records (transactions & anomaly risk events) directly into PostgreSQL database.
-            </p>
-
-            <div className="modal-body space-y-4">
-              <div className="form-group">
-                <label className="label-text">Number of Records to Insert</label>
-                <div className="grid grid-cols-5 gap-2 mt-2">
-                  {[20, 50, 100, 250, 500].map((count) => (
+            <div className="modal-body">
+              <div className="field-group">
+                <span className="field-label">Number of records</span>
+                <div className="count-options">
+                  {BATCH_SIZES.map((count) => (
                     <button
                       key={count}
                       type="button"
-                      className={`btn-option ${batchCount === count ? "selected" : ""}`}
+                      className={`count-option ${batchCount === count ? "selected" : ""}`}
                       onClick={() => setBatchCount(count)}
                     >
                       {count}
@@ -160,51 +178,67 @@ export default function StreamControl({ onDataInserted }) {
                 </div>
               </div>
 
-              <div className="form-group mt-4">
-                <div className="flex justify-between items-center mb-1">
-                  <label className="label-text">Anomaly Injection Ratio</label>
-                  <span className="slider-value">{(anomalyRatio * 100).toFixed(0)}% Anomalies</span>
+              <div className="field-group">
+                <div className="range-row">
+                  <label className="field-label" htmlFor="anomaly-ratio">
+                    Share of anomalies
+                  </label>
+                  <span className="range-value">
+                    {Math.round(anomalyRatio * 100)}%
+                  </span>
                 </div>
                 <input
+                  id="anomaly-ratio"
                   type="range"
                   min="0.05"
                   max="0.8"
                   step="0.05"
                   value={anomalyRatio}
                   onChange={(e) => setAnomalyRatio(parseFloat(e.target.value))}
-                  className="w-full range-slider"
+                  className="range-input"
                 />
+                <p className="field-help">
+                  Higher values create more risk events, which makes the queue
+                  more interesting.
+                </p>
               </div>
 
               {successMsg && (
-                <div className="alert-success-box flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <div className="alert alert-success">
+                  <CheckCircle2 size={15} />
                   <span>{successMsg}</span>
+                </div>
+              )}
+
+              {errorMsg && (
+                <div className="alert alert-error">
+                  <span>{errorMsg}</span>
                 </div>
               )}
             </div>
 
             <div className="modal-footer">
               <button
-                className="btn-secondary"
-                onClick={() => setModalOpen(false)}
+                type="button"
+                className="btn"
+                onClick={closeModal}
                 disabled={generating}
               >
                 Cancel
               </button>
               <button
-                className="btn-primary flex items-center gap-2"
+                type="button"
+                className="btn btn-primary"
                 onClick={handleGenerateBatch}
                 disabled={generating}
               >
                 {generating ? (
                   <>
-                    <RefreshCw className="h-4 w-4 animate-spin" /> Ingesting to DB...
+                    <RefreshCw size={14} className="spin" />
+                    Inserting…
                   </>
                 ) : (
-                  <>
-                    <Zap className="h-4 w-4" /> Insert {batchCount} Records
-                  </>
+                  `Insert ${batchCount} records`
                 )}
               </button>
             </div>
