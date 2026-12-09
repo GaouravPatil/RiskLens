@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useState, useMemo } from "react";
 import Login from "./components/Login";
-import {
-  SeverityDonutChart,
-  RiskScoreHistogram,
-  EntityBreakdownChart,
-  RiskTimelineChart,
-} from "./components/AnalystCharts";
+import AnalyticsDashboard from "./components/AnalyticsDashboard";
 import AuditFeed from "./components/AuditFeed";
 import StreamControl from "./components/StreamControl";
 import LiveActivityFeed from "./components/LiveActivityFeed";
@@ -99,7 +94,7 @@ export default function App() {
     } catch (err) {
       console.error(err);
       if (err.response?.status !== 401) {
-        setError("Could not load risk data. Check the API connection.");
+        setError("Could not load  data. Check the API connection.");
       }
     } finally {
       if (!isBackground) setLoading(false);
@@ -217,7 +212,7 @@ export default function App() {
         const query = searchTerm.toLowerCase();
         const code = (r.risk_code || "").toLowerCase();
         const type = (r.risk_type || "").toLowerCase();
-        const entity = (r.entity_id || "").toLowerCase();
+        const entity = String(r.entity_id ?? "").toLowerCase();
         const summaryText = (r.ai_summary || "").toLowerCase();
         return (
           code.includes(query) ||
@@ -566,9 +561,8 @@ export default function App() {
                               key={opt.value}
                               type="button"
                               disabled={updatingStatus}
-                              className={`status-option-btn ${
-                                selectedRisk.status === opt.value ? "active" : ""
-                              }`}
+                              className={`status-option-btn ${selectedRisk.status === opt.value ? "active" : ""
+                                }`}
                               onClick={() => handleStatusUpdate(opt.value)}
                             >
                               {opt.label}
@@ -656,19 +650,14 @@ export default function App() {
           )}
 
           {activeTab === "analytics" && (
-            <div className="chart-matrix">
-              <SeverityDonutChart
-                risks={risks}
-                activeFilter={severityFilter}
-                onSelectSeverity={(sev) => {
-                  setSeverityFilter(sev);
-                  setActiveTab("queue");
-                }}
-              />
-              <RiskScoreHistogram risks={risks} />
-              <EntityBreakdownChart risks={risks} />
-              <RiskTimelineChart risks={risks} />
-            </div>
+            <AnalyticsDashboard
+              risks={risks}
+              severityFilter={severityFilter}
+              onSelectSeverity={(severity) => {
+                setSeverityFilter(severity);
+                setActiveTab("queue");
+              }}
+            />
           )}
 
           {activeTab === "audit" && (
