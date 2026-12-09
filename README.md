@@ -4,6 +4,10 @@ RiskLens is a full-stack risk management platform designed for monitoring financ
 
 ---
 
+## REST API
+
+See the [endpoint reference](backend/API.md) for authentication, filters, examples, and error responses.
+
 ## Interface
 
 The dashboard uses a light, sidebar-based layout with four views:
