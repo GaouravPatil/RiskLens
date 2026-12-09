@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from psycopg2 import errors
+from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel
 from app.database import get_connection
 from app.dependencies import get_current_user, require_roles
@@ -14,7 +15,6 @@ ALLOWED_STATUSES = (
     "false_positive",
 )
 
-########## Risk all ##################
 @router.get("/")
 def get_risks(
     current_user: dict = Depends(get_current_user),
@@ -23,7 +23,7 @@ def get_risks(
     min_score: float | None = None
 ):
     with get_connection() as conn:
-        with conn.cursor() as cur:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
 
             query = """
                 SELECT
@@ -64,23 +64,15 @@ def get_risks(
 
             cur.execute(query, tuple(params))
 
-            columns = [desc[0] for desc in cur.description]
-            rows = cur.fetchall()
+            return cur.fetchall()
 
-            return [
-                dict(zip(columns, row))
-                for row in rows
-            ]
-
-
-########## Summary ###########
 
 @router.get("/summary")
-def get_risk_summary( 
+def get_risk_summary(
     current_user: dict = Depends(get_current_user)
 ):
     with get_connection() as conn:
-        with conn.cursor() as cur:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("""
                 SELECT
                     COUNT(*) AS total_risks,
@@ -125,17 +117,11 @@ def get_risk_summary(
                 FROM risklens.risk_events
             """)
 
-            row = cur.fetchone()
-
-            columns = [desc[0] for desc in cur.description]
-
-            return dict(zip(columns, row))
+            return cur.fetchone()
 
 
 class RiskStatusUpdate(BaseModel):
     status: str
-
-########## RISK ID STATUS ###########
 
 @router.patch("/{risk_id}/status")
 def update_risk_status(
@@ -159,13 +145,14 @@ def update_risk_status(
 
     try:
         with get_connection() as conn:
-            with conn.cursor() as cur:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
 
                 # 1. Get current status
                 cur.execute("""
                     SELECT status
                     FROM risklens.risk_events
                     WHERE risk_id = %s
+                    FOR UPDATE
                 """, (risk_id,))
 
                 row = cur.fetchone()
@@ -176,7 +163,7 @@ def update_risk_status(
                         detail="Risk event not found"
                     )
 
-                old_status = row[0]
+                old_status = row["status"]
 
                 # 2. Update status, attributing it to the authenticated user
                 cur.execute("""
@@ -201,8 +188,6 @@ def update_risk_status(
                         reviewed_at
                 """, (status, reviewed_by, risk_id))
 
-                # Read the description before the INSERT below replaces it
-                columns = [desc[0] for desc in cur.description]
                 updated_row = cur.fetchone()
 
                 # 3. Create audit history
@@ -221,7 +206,7 @@ def update_risk_status(
                     reviewed_by
                 ))
 
-                return dict(zip(columns, updated_row))
+                return updated_row
 
     except errors.ForeignKeyViolation:
         raise HTTPException(
@@ -230,14 +215,13 @@ def update_risk_status(
         )
 
 
-####RISK ID #######
-
 @router.get("/{risk_id}")
-def get_risk(risk_id: int,
-  current_user: dict = Depends(get_current_user)
+def get_risk(
+    risk_id: int,
+    current_user: dict = Depends(get_current_user)
 ):
     with get_connection() as conn:
-        with conn.cursor() as cur:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
 
             cur.execute("""
                 SELECT
@@ -265,8 +249,7 @@ def get_risk(risk_id: int,
                     detail="Risk event not found"
                 )
 
-            columns = [desc[0] for desc in cur.description]
-            risk = dict(zip(columns, row))
+            risk = row
 
             cur.execute("""
                 SELECT
@@ -281,13 +264,7 @@ def get_risk(risk_id: int,
                 ORDER BY evidence_id
             """, (risk_id,))
 
-            evidence_columns = [desc[0] for desc in cur.description]
-            evidence_rows = cur.fetchall()
-
-            risk["evidence"] = [
-                dict(zip(evidence_columns, evidence))
-                for evidence in evidence_rows
-            ]
+            risk["evidence"] = cur.fetchall()
 
             cur.execute("""
                 SELECT
@@ -304,12 +281,6 @@ def get_risk(risk_id: int,
                 ORDER BY h.changed_at DESC, h.history_id DESC
             """, (risk_id,))
 
-            history_columns = [desc[0] for desc in cur.description]
-            history_rows = cur.fetchall()
-
-            risk["status_history"] = [
-                dict(zip(history_columns, entry))
-                for entry in history_rows
-            ]
+            risk["status_history"] = cur.fetchall()
 
             return risk
